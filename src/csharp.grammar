@@ -1,0 +1,980 @@
+// C# grammar for the Lezer parser system.
+//
+// Written against C# 12, which is the language as people write it today: file
+// scoped namespaces, records, top level statements, pattern matching, raw
+// strings, collection expressions, nullable reference types.
+//
+// Four things about C# cannot be settled by a grammar, and they are what
+// tokens.ts is for.
+//
+// **A string is five different languages.** `"a"`, `@"a"`, `$"a"`, `$@"a"` and
+// `"""a"""` disagree about what ends a string, what an escape is, and whether a
+// brace opens a hole holding an expression. The tokenizer cuts each one into a
+// start, its content and an end, and the grammar parses the expressions
+// between the pieces.
+//
+// **Documentation is a comment.** `///` and `/**` are read by the compiler and
+// coloured differently from the comment somebody left about a workaround, and
+// counting the slashes is what tells the two apart.
+//
+// **A format specifier is not C#.** `{value:F2}` puts a format string where an
+// expression would go, which is why the language asks anybody who wants a
+// conditional in a hole to parenthesise it.
+//
+// Two decisions about the tree are worth saying out loud.
+//
+// **Casing decides what is a type.** `Foo bar` is a declaration and `foo.Bar()`
+// is a call, and after one identifier no amount of lookahead separates them, so
+// the parser follows the convention every C# codebase keeps: a word that starts
+// with a capital is read as a type first and an ordinary name second, and a
+// word that starts with a lower case letter the other way round. Both readings
+// stay alive, and the one that fits wins. This is @lezer/java's trick, and C#
+// keeps the same convention Java does.
+//
+// **A preprocessor directive is skipped, not parsed.** `#if`, `#region` and
+// `#pragma` are read as one token each and thrown away with the whitespace.
+// Real code puts them in the middle of a declaration and closes them somewhere
+// else entirely, so anything that tried to parse what they wrap would spend its
+// time being wrong about code that compiles.
+
+@precedence {
+  scope @left,
+  typeArgs,
+  array @right,
+  nullable,
+  pointer,
+
+  member @left,
+  call,
+  postfix,
+  prefix @right,
+  cast,
+  range @left,
+  switchExpr @left,
+  times @left,
+  plus @left,
+  shift @left,
+  isExpr,
+  compare @left,
+  equal @left,
+  bitAnd @left,
+  bitXor @left,
+  bitOr @left,
+  and @left,
+  or @left,
+  coalesce @right,
+  ternary @right,
+  assign @right,
+  lambda @right,
+  query,
+  initializer,
+  else @right,
+  statement
+}
+
+@top SourceFile { fileItem* }
+
+@skip { whitespace | LineComment | BlockComment | DocComment | Directive }
+
+fileItem {
+  ExternAliasDirective |
+  UsingDirective |
+  GlobalAttribute |
+  NamespaceDeclaration |
+  statement
+}
+
+// ── Directives and namespaces ─────────────────────────────────────────────────
+
+ExternAliasDirective { kw<"extern"> ckw<"alias"> Definition ";" }
+
+UsingDirective {
+  ckw<"global">? kw<"using"> kw<"static">? kw<"unsafe">?
+  (Definition "=" type | namespaceName) ";"
+}
+
+GlobalAttribute { AttributeList ~decl }
+
+// The body is optional because a preprocessor directive may have chosen
+// between two headers for one body, and the header this parser skipped past is
+// left standing on its own.
+NamespaceDeclaration {
+  kw<"namespace"> namespaceName (!statement ";" | !statement NamespaceBody)?
+}
+
+NamespaceBody { "{" fileItem* "}" }
+
+namespaceName { TypeName | ScopedTypeName | AliasQualifiedName }
+
+// ── Attributes and modifiers ──────────────────────────────────────────────────
+
+// Written as one rule that has to be there rather than a list that may be
+// empty: a rule that can match nothing forces the parser to decide, at the
+// first word of every statement, whether a declaration has begun.
+Modifiers { (AttributeList | Modifier)+ ~decl }
+
+AttributeList { "[" (AttributeTarget ":")? Attribute ("," Attribute)* ","? "]" }
+
+AttributeTarget {
+  ckw<"assembly"> | ckw<"module"> | ckw<"field"> | kw<"event"> | ckw<"method"> |
+  ckw<"param"> | ckw<"property"> | kw<"return"> | ckw<"type">
+}
+
+Attribute { attributeName ArgumentList? }
+
+attributeName { simpleType ~declType }
+
+// Everything that can stand in front of a declared thing, which is one list
+// rather than four: what a parameter, a type parameter, an accessor and a
+// member accept differs, and a parser that kept the differences would have to
+// decide which of them it was reading before it had seen what follows.
+Modifier { modifierWord ~modifier }
+
+modifierWord {
+  kw<"public"> | kw<"private"> | kw<"protected"> | kw<"internal"> | kw<"static"> |
+  kw<"readonly"> | kw<"sealed"> | kw<"const"> | kw<"volatile"> |
+  kw<"new"> ~decl | kw<"override"> | kw<"abstract"> | kw<"virtual"> | kw<"extern"> |
+  kw<"unsafe"> | kw<"implicit"> | kw<"explicit"> | kw<"ref"> | kw<"out"> |
+  kw<"in"> | kw<"params"> |
+  ckw<"partial"> | ckw<"async"> | ckw<"required"> | ckw<"file"> | ckw<"scoped">
+}
+
+// ── Type declarations ─────────────────────────────────────────────────────────
+
+typeDeclaration {
+  ClassDeclaration |
+  StructDeclaration |
+  InterfaceDeclaration |
+  RecordDeclaration |
+  EnumDeclaration |
+  DelegateDeclaration
+}
+
+ClassDeclaration { Modifiers? kw<"class"> typeHeader typeBody }
+
+StructDeclaration { Modifiers? kw<"struct"> typeHeader typeBody }
+
+InterfaceDeclaration { Modifiers? kw<"interface"> typeHeader typeBody }
+
+// `record`, `record class` and `record struct`, each of which may carry a
+// primary constructor and may end at a semicolon rather than a body.
+RecordDeclaration { Modifiers? ckw<"record"> recordKind? typeHeader typeBody }
+
+recordKind { kw<"class"> | kw<"struct"> }
+
+// The primary constructor is a parameter list on the declaration itself, which
+// C# 12 gave to every kind of type and not only to records.
+typeHeader { Definition TypeParameters? ParameterList? BaseList? constraints }
+
+typeBody { MemberBlock | ";" }
+
+EnumDeclaration {
+  Modifiers? kw<"enum"> Definition EnumBase? EnumBody
+}
+
+EnumBase { ":" type }
+
+EnumBody { "{" (EnumMember ("," EnumMember)* ","?)? "}" }
+
+EnumMember { Modifiers? Definition ("=" expression)? }
+
+DelegateDeclaration {
+  Modifiers? kw<"delegate"> type Definition TypeParameters? ParameterList constraints ";"
+}
+
+BaseList { ":" baseType ("," baseType)* }
+
+baseType { type ArgumentList? }
+
+constraints { TypeConstraint* }
+
+TypeConstraint { ckw<"where"> TypeName ":" constraintKind ("," constraintKind)* }
+
+constraintKind {
+  kw<"class"> "?"? | kw<"struct"> | kw<"new"> "(" ")" |
+  ckw<"notnull"> | ckw<"unmanaged"> | kw<"default"> | type
+}
+
+TypeParameters { "<" TypeParameter ("," TypeParameter)* ">" }
+
+TypeParameter { Modifiers? Definition }
+
+// ── Members ───────────────────────────────────────────────────────────────────
+
+MemberBlock { "{" member* "}" }
+
+member {
+  FieldDeclaration |
+  MethodDeclaration |
+  PropertyDeclaration |
+  IndexerDeclaration |
+  EventFieldDeclaration |
+  EventDeclaration |
+  ConstructorDeclaration |
+  DestructorDeclaration |
+  OperatorDeclaration |
+  ConversionOperatorDeclaration |
+  typeDeclaration |
+  ";"
+}
+
+FieldDeclaration {
+  Modifiers? type VariableDeclarator ("," VariableDeclarator)* ";"
+}
+
+VariableDeclarator { Definition ("=" variableInitializer)? }
+
+variableInitializer { expression | InitializerExpression }
+
+MethodDeclaration {
+  Modifiers? type memberName TypeParameters? ParameterList constraints functionBody
+}
+
+// `void IDisposable.Dispose()` names the interface it implements in front of
+// the member. Written from the right: every dotted part but the last is a type,
+// and the parser tells which is which by whether another dot follows. Written
+// the other way round, as a type followed by a member, the type rule would eat
+// the member name too, because a dotted type name is greedy and has no reason
+// to stop one part short.
+memberName { Definition | ExplicitMemberName }
+
+ExplicitMemberName { qualifier !member "." (ExplicitMemberName | Definition) }
+
+// The qualifier of an explicit member name stops at every dot, so it takes a
+// type name and its type arguments and not the dotted type rule, which would
+// run on past the member.
+qualifier { TypeName | genericQualifier }
+
+genericQualifier[@name=GenericType] { TypeName !typeArgs TypeArguments }
+
+functionBody { Block | ArrowBody ";" | ";" }
+
+ArrowBody { Arrow expression }
+
+PropertyDeclaration {
+  Modifiers? type memberName (AccessorList ("=" variableInitializer ";")? | ArrowBody ";")
+}
+
+IndexerDeclaration {
+  Modifiers? type indexerName BracketParameters (AccessorList | ArrowBody ";")
+}
+
+// `this[int i]`, and the explicit interface form `IList.this[int i]`, which
+// reads from the right for the same reason a method name does.
+indexerName { kw<"this"> | qualifier !member "." indexerName }
+
+BracketParameters { "[" (Parameter ("," Parameter)*)? "]" }
+
+AccessorList { "{" Accessor* "}" }
+
+Accessor { Modifiers? accessorName functionBody }
+
+accessorName { ckw<"get"> | ckw<"set"> | ckw<"init"> | ckw<"add"> | ckw<"remove"> }
+
+EventFieldDeclaration {
+  Modifiers? kw<"event"> type VariableDeclarator ("," VariableDeclarator)* ";"
+}
+
+EventDeclaration {
+  Modifiers? kw<"event"> type memberName AccessorList
+}
+
+ConstructorDeclaration {
+  Modifiers? Definition ParameterList ConstructorInitializer? functionBody
+}
+
+ConstructorInitializer { ":" (kw<"base"> | kw<"this">) ArgumentList }
+
+DestructorDeclaration { Modifiers? "~" Definition ParameterList functionBody }
+
+OperatorDeclaration {
+  Modifiers? type kw<"operator"> kw<"checked">? operatorToken ParameterList functionBody
+}
+
+operatorToken {
+  "+" | "-" | "!" | "~" | "++" | "--" | "*" | "/" | "%" | "&" | "|" | "^" |
+  "<<" | shiftRight | "==" | "!=" | "<" | ">" | "<=" | ">=" | Boolean
+}
+
+ConversionOperatorDeclaration {
+  Modifiers? kw<"operator"> kw<"checked">? type ParameterList functionBody
+}
+
+ParameterList { "(" (Parameter ("," Parameter)*)? ")" }
+
+// The type is optional because a lambda may leave it out: `(a, b) => a + b`
+// writes the same parameter list as `(int a, int b) => a + b` with the types
+// left for the compiler to work out.
+Parameter {
+  (kw<"this"> ~thisArg)? Modifiers? (type ~declType)? Definition ~tupleElement ("=" expression)?
+}
+
+// ── Statements ────────────────────────────────────────────────────────────────
+
+statement {
+  Block |
+  LocalDeclaration |
+  LocalFunction |
+  typeDeclaration |
+  IfStatement |
+  WhileStatement |
+  DoStatement |
+  ForStatement |
+  ForEachStatement |
+  SwitchStatement |
+  BreakStatement |
+  ContinueStatement |
+  ReturnStatement |
+  ThrowStatement |
+  YieldStatement |
+  GotoStatement |
+  TryStatement |
+  UsingStatement |
+  LockStatement |
+  FixedStatement |
+  UnsafeStatement |
+  CheckedStatement |
+  LabeledStatement |
+  ExpressionStatement |
+  ";"
+}
+
+Block { "{" statement* "}" }
+
+ExpressionStatement { expression ";" }
+
+// A local declaration and a local function open with the same words and part
+// company at the parenthesis, so they read one rule each for the Modifiers? and the
+// type rather than two that the parser would have to choose between.
+LocalDeclaration {
+  Modifiers? localType VariableDeclarator ("," VariableDeclarator)* ";"
+}
+
+localType { type ~declType | varWord }
+
+LocalFunction {
+  Modifiers? localType Definition TypeParameters? ParameterList constraints functionBody
+}
+
+IfStatement {
+  kw<"if"> "(" expression ")" statement (!else kw<"else"> statement)?
+}
+
+WhileStatement { kw<"while"> "(" expression ")" statement }
+
+DoStatement { kw<"do"> statement kw<"while"> "(" expression ")" ";" }
+
+ForStatement {
+  kw<"for"> "(" forInitializer? ";" expression? ";" (expression ("," expression)*)? ")"
+  statement
+}
+
+forInitializer {
+  localType VariableDeclarator ("," VariableDeclarator)* |
+  expression ("," expression)*
+}
+
+ForEachStatement {
+  kw<"foreach"> "(" localType foreachTarget kw<"in"> expression ")" statement
+}
+
+foreachTarget { Definition | TupleDesignation }
+
+SwitchStatement { kw<"switch"> "(" expression ")" SwitchBlock }
+
+SwitchBlock { "{" (SwitchLabel | statement)* "}" }
+
+SwitchLabel {
+  kw<"case"> pattern whenClause? ":" |
+  kw<"default"> ":"
+}
+
+whenClause { ckw<"when"> expression }
+
+BreakStatement { kw<"break"> ";" }
+
+ContinueStatement { kw<"continue"> ";" }
+
+ReturnStatement { kw<"return"> expression? ";" }
+
+ThrowStatement { kw<"throw"> expression? ";" }
+
+YieldStatement { ckw<"yield"> (kw<"return"> expression | kw<"break">) ";" }
+
+GotoStatement {
+  kw<"goto"> (Label | kw<"case"> expression | kw<"default">) ";"
+}
+
+Label { identifier ~identifier | capitalIdentifier ~identifier }
+
+TryStatement { kw<"try"> Block CatchClause* FinallyClause? }
+
+// A catch filter is parenthesised where a switch label's guard is not, and
+// keeping them apart is what stops the brace after `catch when (x)` from
+// looking like the start of a property pattern.
+CatchClause { kw<"catch"> CatchFilter? CatchWhen? Block }
+
+CatchWhen { ckw<"when"> "(" expression ")" }
+
+CatchFilter { "(" type Definition? ")" }
+
+FinallyClause { kw<"finally"> Block }
+
+// `using (var f = Open())` around a block, and `using var f = Open();` as a
+// statement of its own.
+// `using (var f = Open())` around a block, and `using var f = Open();` as a
+// statement of its own. The second reads a type that cannot open with a
+// parenthesis, so that the parser is not left wondering, at `using (`, whether
+// it has met a tuple type or the head of the first form.
+UsingStatement {
+  ckw<"await">? kw<"using"> "(" (localType VariableDeclarator ("," VariableDeclarator)* | expression) ")" statement |
+  ckw<"await">? kw<"using"> unparenthesizedType VariableDeclarator ("," VariableDeclarator)* ";"
+}
+
+unparenthesizedType { simpleType | varWord }
+
+LockStatement { kw<"lock"> "(" expression ")" statement }
+
+FixedStatement {
+  kw<"fixed"> "(" localType VariableDeclarator ("," VariableDeclarator)* ")" statement
+}
+
+UnsafeStatement { kw<"unsafe"> Block }
+
+CheckedStatement { (kw<"checked"> | kw<"unchecked">) Block }
+
+LabeledStatement { Label ":" statement }
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+type[@isGroup=Type] {
+  simpleType |
+  ArrayType |
+  NullableType |
+  PointerType |
+  TupleType
+}
+
+simpleType {
+  predefinedType ~predefined |
+  TypeName |
+  ScopedTypeName |
+  GenericType |
+  AliasQualifiedName ~predefined
+}
+
+predefinedType {
+  @specialize[@name=PredefinedType]<identifier,
+    "bool" | "byte" | "sbyte" | "short" | "ushort" | "int" | "uint" | "long" |
+    "ulong" | "float" | "double" | "decimal" | "char" | "string" | "object" |
+    "void">
+  |
+  @extend[@name=PredefinedType]<identifier, "nint" | "nuint" | "dynamic">
+}
+
+ScopedTypeName {
+  (TypeName | ScopedTypeName | GenericType | AliasQualifiedName) !scope "." TypeName
+}
+
+GenericType[@dynamicPrecedence=1] { (TypeName | ScopedTypeName) !typeArgs TypeArguments }
+
+// `List<>` and `Dictionary<,>` name a generic type without saying what it holds,
+// which is what `typeof` takes.
+TypeArguments { "<" (type ("," type)*)? ">" | "<" ","+ ">" }
+
+AliasQualifiedName { (ckw<"global"> | TypeName) "::" TypeName }
+
+ArrayType { type !array Dimension }
+
+Dimension { "[" ","* "]" }
+
+NullableType { type !nullable "?" }
+
+PointerType { type !pointer "*" }
+
+TupleType { "(" tupleElement ("," tupleElement)+ ")" }
+
+tupleElement { type ~declType Definition? ~tupleElement }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression[@isGroup=Expression] {
+  baseExpression |
+  AssignmentExpression |
+  BinaryExpression |
+  UnaryExpression |
+  PostfixExpression |
+  TernaryExpression |
+  CastExpression |
+  IsExpression |
+  AsExpression |
+  LambdaExpression |
+  AnonymousMethod |
+  QueryExpression |
+  SwitchExpression |
+  WithExpression |
+  ThrowExpression |
+  AwaitExpression |
+  RefExpression |
+  RangeExpression
+}
+
+baseExpression {
+  literal |
+  Identifier ~identifier |
+  kw<"this"> ~thisArg |
+  kw<"base"> |
+  ParenthesizedExpression |
+  TupleExpression |
+  GenericName |
+  NullForgiving |
+  MemberAccess |
+  ConditionalAccess |
+  ElementAccess |
+  Invocation |
+  ObjectCreation |
+  ImplicitObjectCreation |
+  ImplicitArrayCreation |
+  AnonymousObjectCreation |
+  CollectionExpression |
+  StackallocExpression |
+  TypeofExpression |
+  SizeofExpression |
+  DefaultExpression |
+  NameofExpression |
+  CheckedExpression |
+  IndexFromEnd
+}
+
+literal {
+  IntegerLiteral |
+  FloatLiteral |
+  CharLiteral |
+  String |
+  VerbatimString |
+  InterpolatedString |
+  VerbatimInterpolatedString |
+  RawString |
+  Boolean |
+  kw<"null">
+}
+
+Boolean { @specialize[@name=Boolean]<identifier, "true" | "false"> }
+
+ParenthesizedExpression { "(" expression ")" }
+
+TupleExpression { "(" tupleArgument ("," tupleArgument)+ ")" }
+
+tupleArgument { (ArgumentName ":")? (expression | DeclarationExpression) }
+
+MemberAccess {
+  (baseExpression | typeAsValue) !member "." memberAccessName |
+  baseExpression !member "->" memberAccessName
+}
+
+typeAsValue { predefinedType ~predefined | AliasQualifiedName ~predefined }
+
+memberAccessName { PropertyName ~generic | GenericName }
+
+PropertyName { identifier ~identifier | capitalIdentifier ~identifier }
+
+GenericName[@dynamicPrecedence=1] { PropertyName ~generic TypeArguments }
+
+// `a?.b` and `a?[0]`. What follows the question mark of the second is a
+// bracket where a conditional would have an expression, so the two readings are
+// left to stand together rather than settled here.
+ConditionalAccess {
+  baseExpression !member "?." memberAccessName |
+  baseExpression ~conditional "?" ElementBracket
+}
+
+ElementAccess { baseExpression !call ElementBracket }
+
+ElementBracket { "[" (Argument ("," Argument)*)? "]" ~bracket }
+
+Invocation { (baseExpression | typeAsValue) !call ArgumentList }
+
+ArgumentList { "(" (Argument ("," Argument)*)? ")" }
+
+// `out var x` and `ref y` put a modifier in front of an argument, and the words
+// are the ones a declaration uses, so they are read as the same rule.
+// `out var x` and `ref y` put in front of an argument the same words a
+// parameter list uses in front of a parameter, and at the parenthesis nothing
+// yet says which of the two is being read, so both stay alive.
+Argument { (ArgumentName ":")? argumentModifier? (expression ~bracketItem | DeclarationExpression) }
+
+argumentModifier { (kw<"ref"> | kw<"out"> | kw<"in">) ~modifier }
+
+DeclarationExpression { localType (Definition | TupleDesignation) }
+
+ArgumentName { identifier ~identifier | capitalIdentifier ~identifier }
+
+ObjectCreation {
+  kw<"new"> ~decl type (!call ArgumentList | !call SizedDimension Dimension*)?
+  (!initializer InitializerExpression)?
+}
+
+SizedDimension { "[" expression ("," expression)* "]" }
+
+ImplicitObjectCreation { kw<"new"> ~decl ArgumentList (!initializer InitializerExpression)? }
+
+ImplicitArrayCreation { kw<"new"> ~decl Dimension InitializerExpression }
+
+AnonymousObjectCreation { kw<"new"> ~decl InitializerExpression }
+
+InitializerExpression {
+  "{" (initializerElement ("," initializerElement)*)? ","? "}"
+}
+
+initializerElement {
+  MemberInitializer |
+  expression |
+  InitializerExpression |
+  IndexedInitializer
+}
+
+// `C = { x }` inside an object initializer adds to the collection `C` already
+// holds rather than assigning a new one, so what stands on the right is another
+// initializer and not an expression.
+MemberInitializer { PropertyName "=" InitializerExpression }
+
+IndexedInitializer { ElementBracket "=" variableInitializer }
+
+// The spread in `[1, ..rest]` is written the same way as a range, and the two
+// are told apart by where they stand rather than by anything in the text, so
+// both come out as a RangeExpression here.
+CollectionExpression { "[" (collectionElement ("," collectionElement)*)? ","? "]" ~bracket }
+
+collectionElement { expression ~bracketItem }
+
+StackallocExpression {
+  ckw<"stackalloc"> type (!call SizedDimension Dimension*)? (!initializer InitializerExpression)?
+}
+
+TypeofExpression { kw<"typeof"> "(" type ")" }
+
+SizeofExpression { kw<"sizeof"> "(" type ")" }
+
+DefaultExpression { kw<"default"> (!call "(" type ")")? }
+
+NameofExpression { ckw<"nameof"> "(" expression ")" }
+
+CheckedExpression { (kw<"checked"> | kw<"unchecked">) "(" expression ")" }
+
+AssignmentExpression { expression !assign (AssignOp | "=") expression }
+
+BinaryExpression {
+  expression !times ArithOp<"*" | "/" | "%"> expression |
+  expression !plus ArithOp<"+" | "-"> expression |
+  expression !shift (BitOp<"<<"> | shiftRight) expression |
+  expression !compare CompareOp<"<" | ">" | "<=" | ">="> expression |
+  expression !equal CompareOp<"==" | "!="> expression |
+  expression !bitAnd BitOp<"&"> expression |
+  expression !bitXor BitOp<"^"> expression |
+  expression !bitOr BitOp<"|"> expression |
+  expression !and LogicOp<"&&"> expression |
+  expression !or LogicOp<"||"> expression |
+  expression !coalesce LogicOp<"??"> expression
+}
+
+UnaryExpression {
+  (ArithOp<"+" | "-"> | LogicOp<"!"> | BitOp<"~"> | UpdateOp | ArithOp<"*"> | BitOp<"&">)
+  !prefix expression
+}
+
+PostfixExpression { expression !postfix UpdateOp }
+
+// The null forgiving `!` says a value is not null after all, and what follows
+// it is usually a member, so it belongs among the expressions a member access
+// can hang off rather than among the ones it cannot.
+NullForgiving { baseExpression !postfix LogicOp<"!"> }
+
+TernaryExpression { expression ~conditional !ternary "?" expression ":" expression }
+
+CastExpression { "(" type ")" !cast expression }
+
+IsExpression { expression !isExpr kw<"is"> pattern }
+
+AsExpression { expression !isExpr kw<"as"> type }
+
+AwaitExpression { ckw<"await"> !prefix expression }
+
+RefExpression { kw<"ref"> !prefix expression }
+
+ThrowExpression { kw<"throw"> !prefix expression }
+
+RangeExpression {
+  expression? !range ".." expression?
+}
+
+IndexFromEnd { "^" !prefix expression }
+
+WithExpression { expression !switchExpr ckw<"with"> InitializerExpression }
+
+// ── Lambdas and anonymous methods ─────────────────────────────────────────────
+
+LambdaExpression { lambdaHead !lambda Arrow (expression | Block) }
+
+// C# 10 lets a lambda write its return type, which puts a type in front of a
+// parameter list where a declaration would have put one in front of a name.
+lambdaHead { Modifiers? (Definition ~identifier ~decl | ParameterList | type ~declType ParameterList) }
+
+AnonymousMethod { ~decl Modifiers? kw<"delegate"> ParameterList? Block }
+
+// ── Patterns ──────────────────────────────────────────────────────────────────
+
+pattern {
+  ConstantPattern |
+  TypePattern |
+  DeclarationPattern |
+  VarPattern |
+  DiscardPattern |
+  RelationalPattern |
+  BinaryPattern |
+  UnaryPattern |
+  ParenthesizedPattern |
+  PropertyPattern |
+  PositionalPattern |
+  ListPattern |
+  SlicePattern
+}
+
+ConstantPattern { literal | UnaryExpression }
+
+TypePattern { type ~declType }
+
+DeclarationPattern { type Definition ~tupleElement }
+
+VarPattern { varWord (Definition | !call TupleDesignation) }
+
+TupleDesignation { "(" designation ("," designation)* ")" }
+
+designation { Definition | TupleDesignation | DiscardPattern }
+
+DiscardPattern { discardWord }
+
+RelationalPattern { (CompareOp<"<" | ">" | "<=" | ">="> | CompareOp<"==" | "!=">) expression }
+
+BinaryPattern { pattern !and (ckw<"and"> | ckw<"or">) pattern }
+
+UnaryPattern { ckw<"not"> !prefix pattern }
+
+ParenthesizedPattern { "(" pattern ")" }
+
+PropertyPattern { type? !initializer PropertySubpatterns (Definition | !call TupleDesignation)? }
+
+PropertySubpatterns { "{" (Subpattern ("," Subpattern)*)? ","? "}" }
+
+Subpattern { (propertyPath | ElementBracket) ":" pattern }
+
+propertyPath { PropertyName (!member "." PropertyName)* }
+
+// With a type in front of it a positional pattern may hold one subpattern;
+// without one it needs at least two, or it would be a parenthesised pattern.
+PositionalPattern {
+  type !call "(" (pattern ("," pattern)*)? ")" Definition? |
+  "(" pattern ("," pattern)+ ")" Definition?
+}
+
+ListPattern { "[" (pattern ("," pattern)*)? "]" (Definition | !call TupleDesignation)? }
+
+SlicePattern { ".." (!range pattern)? }
+
+// ── Switch expressions and queries ────────────────────────────────────────────
+
+SwitchExpression {
+  expression !switchExpr kw<"switch"> "{" (SwitchArm ("," SwitchArm)* ","?)? "}"
+}
+
+SwitchArm { pattern whenClause? Arrow expression }
+
+QueryExpression { FromClause queryBody }
+
+queryBody { queryClause* selectOrGroup (!query queryContinuation)? }
+
+queryClause { FromClause | LetClause | WhereClause | JoinClause | OrderByClause }
+
+FromClause { ckw<"from"> type? Definition kw<"in"> !query expression }
+
+LetClause { ckw<"let"> Definition "=" expression }
+
+WhereClause { ckw<"where"> expression }
+
+JoinClause {
+  ckw<"join"> type? Definition kw<"in"> !query expression ckw<"on"> expression
+  ckw<"equals"> expression (ckw<"into"> Definition)?
+}
+
+OrderByClause { ckw<"orderby"> ordering ("," ordering)* }
+
+ordering { expression (ckw<"ascending"> | ckw<"descending">)? }
+
+selectOrGroup { SelectClause | GroupClause }
+
+SelectClause { ckw<"select"> expression }
+
+GroupClause { ckw<"group"> expression ckw<"by"> expression }
+
+queryContinuation { ckw<"into"> Definition queryBody }
+
+// ── Names ─────────────────────────────────────────────────────────────────────
+
+// A name written where a type belongs is usually capitalised and a name written
+// where a value belongs usually is not. Both readings are kept and the
+// conventional one is preferred, which is what lets `Foo bar` be a declaration
+// and `foo.bar` a member access without either needing a keyword to say so.
+
+TypeName {
+  capitalIdentifier ~identifier |
+  [@dynamicPrecedence=-1] { identifier ~identifier }
+}
+
+Identifier {
+  identifier ~identifier |
+  [@dynamicPrecedence=-1] { capitalIdentifier ~identifier }
+}
+
+Definition {
+  identifier ~identifier |
+  capitalIdentifier ~identifier
+}
+
+varWord { @extend[@name=Var]<identifier, "var"> }
+
+discardWord { @extend[@name=Discard]<identifier, "_"> }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+ckw<term> { @extend[@name={term}]<identifier, term> }
+
+// A right shift is two closing angle brackets rather than one token of its own,
+// because `List<List<int>>` ends on the same two characters and a tokenizer
+// that took them together would leave the generic argument list unclosed.
+shiftRight { BitOp<">"> ">" ">"? }
+
+ArithOp<expr> { expr }
+BitOp<expr> { expr }
+CompareOp<expr> { expr }
+LogicOp<expr> { expr }
+
+// ── Strings ───────────────────────────────────────────────────────────────────
+
+@skip {} {
+  String { StringStart (StringContent | Escape)* StringEnd }
+
+  VerbatimString { VerbatimStart (VerbatimContent | Escape)* VerbatimEnd }
+
+  InterpolatedString {
+    InterpolatedStart (InterpolatedContent | Escape | Interpolation)* InterpolatedEnd
+  }
+
+  VerbatimInterpolatedString {
+    VerbatimInterpolatedStart
+    (VerbatimInterpolatedContent | Escape | Interpolation)*
+    VerbatimInterpolatedEnd
+  }
+}
+
+Interpolation { InterpolationOpen expression Alignment? (":" FormatSpec?)? "}" }
+
+Alignment { "," expression }
+
+// ── Tokens ────────────────────────────────────────────────────────────────────
+
+@tokens {
+  whitespace { @whitespace+ }
+
+  // A third slash and a second star mark documentation, which the compiler
+  // reads and a theme shows differently from the comment somebody left about a
+  // workaround. The count matters at both ends: a fourth slash is somebody
+  // drawing a line, and an empty block comment is not an unterminated doc one.
+  LineComment[isolate] { "//" ![\n]* }
+
+  DocComment[isolate] { "///" ![/\n] ![\n]* | "/**" blockCommentRest }
+
+  BlockComment[isolate] { "/*" blockCommentRest }
+
+  blockCommentRest { ![*] blockCommentRest | "*" blockCommentAfterStar }
+
+  blockCommentAfterStar { "/" | "*" blockCommentAfterStar | ![/*] blockCommentRest }
+
+  @precedence { DocComment, LineComment, BlockComment, "/" }
+
+  // A directive owns its line, and what it says is not read. See the note at
+  // the top about why this is thrown away with the whitespace.
+  Directive { "#" ![\n]* }
+
+  identifierChar { @asciiLetter | @digit | $[_\u{a1}-\u{10ffff}] }
+
+  identifier { "@"? $[a-z_\u{a1}-\u{10ffff}] identifierChar* }
+
+  capitalIdentifier { "@"? $[A-Z] identifierChar* }
+
+  @precedence { whitespace, identifier }
+
+  digits { @digit+ ("_"+ @digit+)* }
+
+  hexDigits { $[0-9a-fA-F]+ ("_"+ $[0-9a-fA-F]+)* }
+
+  IntegerLiteral {
+    (digits |
+     ("0x" | "0X") hexDigits |
+     ("0b" | "0B") $[01]+ ("_"+ $[01]+)*)
+    integerSuffix?
+  }
+
+  integerSuffix { $[uU] $[lL]? | $[lL] $[uU]? }
+
+  exponent { $[eE] ("+" | "-")? digits }
+
+  FloatLiteral {
+    digits ("." digits exponent? | exponent) $[fFdDmM]? |
+    digits $[fFdDmM] |
+    "." digits exponent? $[fFdDmM]?
+  }
+
+  @precedence { FloatLiteral, IntegerLiteral }
+
+  CharLiteral { "'" (![\\'\n] | "\\" ![\n])* "'" }
+
+  Arrow { "=>" }
+
+  UpdateOp { "++" | "--" }
+
+  AssignOp {
+    ("+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>" | ">>>" | "??") "="
+  }
+
+  "=" "?" ":" "::" ";" "," "." ".." "?." "->" "~"
+  "(" ")" "[" "]" "{" "}"
+  "+" "-" "*" "/" "%" "!" "&" "|" "^" "<" ">" "<<"
+  "==" "!=" "<=" ">=" "&&" "||" "??" "^"
+
+  @precedence { FloatLiteral, ".." , "." }
+  @precedence { AssignOp, UpdateOp, "->", "-" }
+  @precedence { Arrow, ">=", "==", "=" }
+  @precedence { "?.", "??", "?" }
+  @precedence { "::", ":" }
+  @precedence { "<<", "<=", "<" }
+}
+
+@external tokens strings from "./tokens" {
+  StringStart,
+  StringContent,
+  StringEnd,
+  VerbatimStart,
+  VerbatimContent,
+  VerbatimEnd,
+  InterpolatedStart,
+  InterpolatedContent,
+  InterpolatedEnd,
+  VerbatimInterpolatedStart,
+  VerbatimInterpolatedContent,
+  VerbatimInterpolatedEnd,
+  RawString,
+  Escape,
+  InterpolationOpen,
+  FormatSpec
+}
+
+@detectDelim

@@ -1,0 +1,117 @@
+# Strings of all five kinds
+
+class A
+{
+    void M()
+    {
+        var plain = "a\tb";
+        var verbatim = @"C:\tmp\""x""";
+        var interpolated = $"{count,4:N0} left";
+        var both = $@"{dir}\file";
+        var raw = """{ "json": true }""";
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
+  MethodDeclaration(PredefinedType, Definition, ParameterList("(", ")"), Block("{",
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      String(StringStart, StringContent, Escape, StringContent, StringEnd)), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      VerbatimString(VerbatimStart, VerbatimContent, Escape, VerbatimContent, Escape, VerbatimEnd)), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      InterpolatedString(InterpolatedStart,
+        Interpolation(InterpolationOpen, Identifier, Alignment(",", IntegerLiteral), ":", FormatSpec, "}"),
+        InterpolatedContent, InterpolatedEnd)), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      VerbatimInterpolatedString(VerbatimInterpolatedStart,
+        Interpolation(InterpolationOpen, Identifier, "}"),
+        VerbatimInterpolatedContent, VerbatimInterpolatedEnd)), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=", RawString), ";"),
+    "}")),
+  "}")))
+
+# Lambdas, queries and switch expressions
+
+class A
+{
+    void M()
+    {
+        var names = from p in people where p.Age > 18 orderby p.Name select p.Name;
+        var f = (int a, int b) => a + b;
+        var kind = value switch
+        {
+            null => "none",
+            int n when n > 0 => "positive",
+            _ => "other"
+        };
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
+  MethodDeclaration(PredefinedType, Definition, ParameterList("(", ")"), Block("{",
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      QueryExpression(
+        FromClause(from, Definition, in, Identifier),
+        WhereClause(where,
+          BinaryExpression(MemberAccess(Identifier, ".", PropertyName), CompareOp, IntegerLiteral)),
+        OrderByClause(orderby, MemberAccess(Identifier, ".", PropertyName)),
+        SelectClause(select, MemberAccess(Identifier, ".", PropertyName)))), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      LambdaExpression(
+        ParameterList("(",
+          Parameter(PredefinedType, Definition), ",",
+          Parameter(PredefinedType, Definition), ")"),
+        Arrow, BinaryExpression(Identifier, ArithOp, Identifier))), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      SwitchExpression(Identifier, switch, "{",
+        SwitchArm(ConstantPattern(null), Arrow, String(StringStart, StringContent, StringEnd)), ",",
+        SwitchArm(DeclarationPattern(PredefinedType, Definition),
+          when, BinaryExpression(Identifier, CompareOp, IntegerLiteral),
+          Arrow, String(StringStart, StringContent, StringEnd)), ",",
+        SwitchArm(DiscardPattern(Discard), Arrow, String(StringStart, StringContent, StringEnd)),
+        "}")), ";"),
+    "}")),
+  "}")))
+
+# Object and collection creation
+
+class A
+{
+    void M()
+    {
+        var p = new Person { Name = "Ada", Tags = { "x" } };
+        var xs = new[] { 1, 2, 3 };
+        int[] ys = [1, ..xs];
+        var q = obj?.Items?[0] ?? fallback!;
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
+  MethodDeclaration(PredefinedType, Definition, ParameterList("(", ")"), Block("{",
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      ObjectCreation(new, TypeName, InitializerExpression("{",
+        AssignmentExpression(Identifier, "=", String(StringStart, StringContent, StringEnd)), ",",
+        MemberInitializer(PropertyName, "=",
+          InitializerExpression("{", String(StringStart, StringContent, StringEnd), "}")),
+        "}"))), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      ImplicitArrayCreation(new, Dimension("[", "]"),
+        InitializerExpression("{", IntegerLiteral, ",", IntegerLiteral, ",", IntegerLiteral, "}"))), ";"),
+    LocalDeclaration(ArrayType(PredefinedType, Dimension("[", "]")),
+      VariableDeclarator(Definition, "=",
+        CollectionExpression("[", IntegerLiteral, ",", RangeExpression("..", Identifier), "]")), ";"),
+    LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+      BinaryExpression(
+        ConditionalAccess(
+          ConditionalAccess(Identifier, "?.", PropertyName),
+          "?", ElementBracket("[", Argument(IntegerLiteral), "]")),
+        LogicOp,
+        NullForgiving(Identifier, LogicOp))), ";"),
+    "}")),
+  "}")))

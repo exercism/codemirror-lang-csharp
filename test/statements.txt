@@ -1,0 +1,123 @@
+# Loops and branches
+
+class A
+{
+    void M()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            if (i % 2 == 0) continue;
+            else break;
+        }
+
+        foreach (var (key, value) in pairs) Use(key);
+
+        while (running) Step();
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
+  MethodDeclaration(PredefinedType, Definition, ParameterList("(", ")"), Block("{",
+    ForStatement(for, "(",
+      PredefinedType, VariableDeclarator(Definition, "=", IntegerLiteral), ";",
+      BinaryExpression(Identifier, CompareOp, IntegerLiteral), ";",
+      PostfixExpression(Identifier, UpdateOp), ")",
+      Block("{",
+        IfStatement(if, "(",
+          BinaryExpression(
+            BinaryExpression(Identifier, ArithOp, IntegerLiteral), CompareOp, IntegerLiteral),
+          ")",
+          ContinueStatement(continue, ";"),
+          else, BreakStatement(break, ";")),
+        "}")),
+    ForEachStatement(foreach, "(", Var,
+      TupleDesignation("(", Definition, ",", Definition, ")"),
+      in, Identifier, ")",
+      ExpressionStatement(Invocation(Identifier, ArgumentList("(", Argument(Identifier), ")")), ";")),
+    WhileStatement(while, "(", Identifier, ")",
+      ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";")),
+    "}")),
+  "}")))
+
+# Try, using and lock
+
+class A
+{
+    void M()
+    {
+        try
+        {
+            using var reader = Open();
+            lock (gate) Write(reader);
+        }
+        catch (IOException e) when (e.Message != null)
+        {
+            throw;
+        }
+        finally
+        {
+            Close();
+        }
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
+  MethodDeclaration(PredefinedType, Definition, ParameterList("(", ")"), Block("{",
+    TryStatement(try,
+      Block("{",
+        UsingStatement(using, Var,
+          VariableDeclarator(Definition, "=", Invocation(Identifier, ArgumentList("(", ")"))), ";"),
+        LockStatement(lock, "(", Identifier, ")",
+          ExpressionStatement(
+            Invocation(Identifier, ArgumentList("(", Argument(Identifier), ")")), ";")),
+        "}"),
+      CatchClause(catch,
+        CatchFilter("(", TypeName, Definition, ")"),
+        CatchWhen(when, "(",
+          BinaryExpression(MemberAccess(Identifier, ".", PropertyName), CompareOp, null),
+          ")"),
+        Block("{", ThrowStatement(throw, ";"), "}")),
+      FinallyClause(finally,
+        Block("{",
+          ExpressionStatement(Invocation(Identifier, ArgumentList("(", ")")), ";"),
+          "}"))),
+    "}")),
+  "}")))
+
+# Switch statement with a guarded label
+
+class A
+{
+    void M()
+    {
+        switch (shape)
+        {
+            case Circle c when c.Radius > 0:
+                Draw(c);
+                break;
+            default:
+                return;
+        }
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
+  MethodDeclaration(PredefinedType, Definition, ParameterList("(", ")"), Block("{",
+    SwitchStatement(switch, "(", Identifier, ")", SwitchBlock("{",
+      SwitchLabel(case,
+        DeclarationPattern(TypeName, Definition),
+        when, BinaryExpression(MemberAccess(Identifier, ".", PropertyName), CompareOp, IntegerLiteral),
+        ":"),
+      ExpressionStatement(Invocation(Identifier, ArgumentList("(", Argument(Identifier), ")")), ";"),
+      BreakStatement(break, ";"),
+      SwitchLabel(default, ":"),
+      ReturnStatement(return, ";"),
+      "}")),
+    "}")),
+  "}")))

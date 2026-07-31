@@ -1,0 +1,101 @@
+# Class with fields and methods
+
+using System;
+
+namespace Greeting;
+
+public class Greeter : IGreeter
+{
+    private readonly string _name;
+
+    public Greeter(string name) => _name = name;
+
+    public string Name { get; init; }
+
+    public void Greet() => Console.WriteLine($"Hello, {_name}!");
+}
+
+==>
+
+SourceFile(
+  UsingDirective(using, TypeName, ";"),
+  NamespaceDeclaration(namespace, TypeName, ";"),
+  ClassDeclaration(
+    Modifiers(Modifier(public)), class, Definition,
+    BaseList(":", TypeName),
+    MemberBlock(
+      "{",
+      FieldDeclaration(
+        Modifiers(Modifier(private), Modifier(readonly)),
+        PredefinedType,
+        VariableDeclarator(Definition), ";"),
+      ConstructorDeclaration(
+        Modifiers(Modifier(public)), Definition,
+        ParameterList("(", Parameter(PredefinedType, Definition), ")"),
+        ArrowBody(Arrow, AssignmentExpression(Identifier, "=", Identifier)), ";"),
+      PropertyDeclaration(
+        Modifiers(Modifier(public)), PredefinedType, Definition,
+        AccessorList("{", Accessor(get, ";"), Accessor(init, ";"), "}")),
+      MethodDeclaration(
+        Modifiers(Modifier(public)), PredefinedType, Definition,
+        ParameterList("(", ")"),
+        ArrowBody(Arrow,
+          Invocation(
+            MemberAccess(Identifier, ".", PropertyName),
+            ArgumentList("(",
+              Argument(InterpolatedString(
+                InterpolatedStart, InterpolatedContent,
+                Interpolation(InterpolationOpen, Identifier, "}"),
+                InterpolatedContent, InterpolatedEnd)),
+              ")"))), ";"),
+      "}")))
+
+# Record with a primary constructor
+
+public record Point(int X, int Y);
+
+==>
+
+SourceFile(
+  RecordDeclaration(
+    Modifiers(Modifier(public)), record, Definition,
+    ParameterList("(",
+      Parameter(PredefinedType, Definition), ",",
+      Parameter(PredefinedType, Definition), ")"),
+    ";"))
+
+# Generic method with a constraint
+
+static T First<T>(IEnumerable<T> items) where T : class
+{
+    return items.GetEnumerator().Current;
+}
+
+==>
+
+SourceFile(
+  LocalFunction(
+    Modifiers(Modifier(static)), TypeName, Definition,
+    TypeParameters("<", TypeParameter(Definition), ">"),
+    ParameterList("(",
+      Parameter(GenericType(TypeName, TypeArguments("<", TypeName, ">")), Definition), ")"),
+    TypeConstraint(where, TypeName, ":", class),
+    Block("{",
+      ReturnStatement(return,
+        MemberAccess(
+          Invocation(MemberAccess(Identifier, ".", PropertyName), ArgumentList("(", ")")),
+          ".", PropertyName), ";"),
+      "}")))
+
+# Enum with a base type
+
+enum Level : byte { Low = 1, High }
+
+==>
+
+SourceFile(
+  EnumDeclaration(enum, Definition,
+    EnumBase(":", PredefinedType),
+    EnumBody("{",
+      EnumMember(Definition, "=", IntegerLiteral), ",",
+      EnumMember(Definition), "}")))
