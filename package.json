@@ -1,6 +1,6 @@
 {
   "name": "@codincod/codemirror-lang-csharp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "C# language support for the CodeMirror code editor",
   "keywords": [
     "editor",
@@ -49,6 +49,6 @@
   "homepage": "https://codincod.com/",
   "repository": {
     "type": "git",
-    "url": "git+https://codeberg.org/reeven/codemirror-lang-csharp.git"
+    "url": "https://codeberg.org/reeven/codemirror-lang-csharp"
   }
 }
