@@ -121,3 +121,13 @@ SourceFile(ClassDeclaration(class, Definition, MemberBlock("{",
       "}")),
     "}")),
   "}")))
+
+# Deconstruction into new variables
+
+var (left, right) = Split(text);
+
+==>
+
+SourceFile(ExpressionStatement(AssignmentExpression(
+  DeclarationExpression(Var, TupleDesignation("(", Definition, ",", Definition, ")")), "=",
+  Invocation(Identifier, ArgumentList("(", Argument(Identifier), ")"))), ";"))

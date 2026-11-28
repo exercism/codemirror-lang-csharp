@@ -341,7 +341,13 @@ statement {
 
 Block { "{" statement* "}" }
 
-ExpressionStatement { expression ";" }
+ExpressionStatement { (expression | Deconstruction) ";" }
+
+// `var (left, right) = Split(x);` reads, word for word, like a call to a
+// method named `var`, so the declaration is preferred when both fit.
+Deconstruction[@name=AssignmentExpression] { DeconstructionTarget "=" expression }
+
+DeconstructionTarget[@name=DeclarationExpression,@dynamicPrecedence=1] { varWord TupleDesignation }
 
 // A local declaration and a local function open with the same words and part
 // company at the parenthesis, so they read one rule each for the Modifiers? and the
