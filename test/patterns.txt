@@ -1,0 +1,37 @@
+# A conditional after a type pattern
+
+var a = x is Staff ? 1 : 2;
+
+==>
+
+SourceFile(LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  TernaryExpression(IsExpression(Identifier, is, TypePattern(TypeName)), "?", IntegerLiteral, ":", IntegerLiteral)), ";"))
+
+# A constant named through a predefined type
+
+var a = v is not float.PositiveInfinity;
+
+==>
+
+SourceFile(LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  IsExpression(Identifier, is, UnaryPattern(not, ConstantPattern(MemberAccess(PredefinedType, ".", PropertyName))))), ";"))
+
+# A constant worked out from other constants
+
+var a = b switch { 256 - 8 or 4 => 1, _ => 2 };
+
+==>
+
+SourceFile(LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  SwitchExpression(Identifier, switch, "{",
+    SwitchArm(BinaryPattern(ConstantPattern(BinaryExpression(IntegerLiteral, ArithOp, IntegerLiteral)), or, ConstantPattern(IntegerLiteral)), Arrow, IntegerLiteral), ",",
+    SwitchArm(DiscardPattern(Discard), Arrow, IntegerLiteral), "}")), ";"))
+
+# An array type pattern with a designation
+
+var a = o is int[] arr;
+
+==>
+
+SourceFile(LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  IsExpression(Identifier, is, DeclarationPattern(ArrayType(PredefinedType, Dimension("[", "]")), Definition))), ";"))

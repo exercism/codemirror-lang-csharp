@@ -1,0 +1,16 @@
+# Binary and hex literals with a separator after the prefix
+
+var a = 0b_0101 | 0x_FF;
+
+==>
+
+SourceFile(LocalDeclaration(Var, VariableDeclarator(Definition, "=",
+  BinaryExpression(IntegerLiteral, BitOp, IntegerLiteral)), ";"))
+
+# A byte order mark at the start of the file
+
+﻿using System;
+
+==>
+
+SourceFile(UsingDirective(using, TypeName, ";"))

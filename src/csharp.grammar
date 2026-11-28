@@ -739,11 +739,27 @@ pattern {
   SlicePattern
 }
 
-ConstantPattern { literal | UnaryExpression }
+// A constant in a pattern can be worked out from other constants, as in
+// `256 - 8 or 4`, and can name one, as in `float.PositiveInfinity`.
+ConstantPattern { constantTerm | UnaryExpression | ConstantArithmetic }
 
-TypePattern { type ~declType }
+constantMember[@name=MemberAccess] { typeAsValue !member "." PropertyName }
 
-DeclarationPattern { type Definition ~tupleElement }
+ConstantArithmetic[@name=BinaryExpression] {
+  constantTerm (!plus ArithOp<"+" | "-" | "*" | "/" | "%"> constantTerm)+
+}
+
+constantTerm { literal | constantMember }
+
+TypePattern { patternType ~declType }
+
+// A pattern cannot test for a nullable type, so a question mark after the type
+// in `x is Staff ? a : b` starts a conditional.
+patternType { simpleType | PatternArrayType }
+
+PatternArrayType[@name=ArrayType] { simpleType !array Dimension+ }
+
+DeclarationPattern { patternType Definition ~tupleElement }
 
 VarPattern { varWord (Definition | !call TupleDesignation) }
 
@@ -761,7 +777,7 @@ UnaryPattern { ckw<"not"> !prefix pattern }
 
 ParenthesizedPattern { "(" pattern ")" }
 
-PropertyPattern { type? !initializer PropertySubpatterns (Definition | !call TupleDesignation)? }
+PropertyPattern { patternType? !initializer PropertySubpatterns (Definition | !call TupleDesignation)? }
 
 PropertySubpatterns { "{" (Subpattern ("," Subpattern)*)? ","? "}" }
 
@@ -772,7 +788,7 @@ propertyPath { PropertyName (!member "." PropertyName)* }
 // With a type in front of it a positional pattern may hold one subpattern;
 // without one it needs at least two, or it would be a parenthesised pattern.
 PositionalPattern {
-  type !call "(" (pattern ("," pattern)*)? ")" Definition? |
+  patternType !call "(" (pattern ("," pattern)*)? ")" Definition? |
   "(" pattern ("," pattern)+ ")" Definition?
 }
 
@@ -882,7 +898,8 @@ Alignment { "," expression }
 // ── Tokens ────────────────────────────────────────────────────────────────────
 
 @tokens {
-  whitespace { @whitespace+ }
+  // A byte order mark is often left at the start of a file saved on Windows.
+  whitespace { (@whitespace | "\u{feff}")+ }
 
   // A third slash and a second star mark documentation, which the compiler
   // reads and a theme shows differently from the comment somebody left about a
@@ -918,8 +935,8 @@ Alignment { "," expression }
 
   IntegerLiteral {
     (digits |
-     ("0x" | "0X") hexDigits |
-     ("0b" | "0B") $[01]+ ("_"+ $[01]+)*)
+     ("0x" | "0X") "_"* hexDigits |
+     ("0b" | "0B") "_"* $[01]+ ("_"+ $[01]+)*)
     integerSuffix?
   }
 
