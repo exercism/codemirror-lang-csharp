@@ -19,11 +19,35 @@ platform, where it colours the editor people solve puzzles in.
 This code is released under an
 [MIT license](https://codeberg.org/reeven/codemirror-lang-csharp/src/branch/master/LICENSE).
 
+## Exercism's fork
+
+This is Exercism's fork of
+[@codincod/codemirror-lang-csharp](https://codeberg.org/reeven/codemirror-lang-csharp),
+written by CodinCod. Exercism uses it for the C# editor on
+[exercism.org](https://exercism.org). It is published as
+`@exercism/codemirror-lang-csharp`, and our changes live on the `exercism`
+branch so that upstream's work can be merged in.
+
+The fork adds:
+
+- Completion of the names declared in the file. A name is offered only where it
+  is in scope: types, the members of the enclosing type, parameters, locals,
+  pattern and `out` variables, lambda parameters and query variables.
+- Snippets for common constructs, named after the shortcuts Visual Studio uses
+  (`class`, `ctor`, `prop`, `method`, `if`, `for`, `foreach`, `switch`, `try`,
+  `cw` and more).
+- Members of the enclosing type after `this.`, and common base class library
+  members after any other dot.
+- No completion inside strings, comments or a name being declared.
+- Parsing of constant expressions in patterns (`256 - 8 or 4`,
+  `float.PositiveInfinity`), `x is T ? a : b`, `var (a, b) = ...`, digit
+  separators straight after `0x` and `0b`, and a byte order mark.
+
 ## Usage
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {csharp} from "@codincod/codemirror-lang-csharp"
+import {csharp} from "@exercism/codemirror-lang-csharp"
 
 const view = new EditorView({
   parent: document.body,

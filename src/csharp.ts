@@ -9,7 +9,7 @@ import {
   TreeIndentContext
 } from "@codemirror/language"
 import {styleTags, tags as t} from "@lezer/highlight"
-import {completeFromList, CompletionSource} from "@codemirror/autocomplete"
+import {localCompletionSource, keywordCompletionSource, memberCompletionSource} from "./complete.js"
 
 // C# indents a switch twice: once for the labels, and once again for what
 // follows a label. The brace itself is the only thing at the switch's own
@@ -134,54 +134,15 @@ export const csharpLanguage = LRLanguage.define({
   }
 })
 
-const keywords = (
-  "abstract as base bool break byte case catch char checked class const continue decimal " +
-  "default delegate do double else enum event explicit extern false finally fixed float for " +
-  "foreach goto if implicit in int interface internal is lock long namespace new null object " +
-  "operator out override params private protected public readonly ref return sbyte sealed " +
-  "short sizeof stackalloc static string struct switch this throw true try typeof uint ulong " +
-  "unchecked unsafe ushort using virtual void volatile while var record init required file " +
-  "async await yield partial nameof when where global dynamic nint nuint scoped with and or not"
-)
-  .split(" ")
-  .map(label => ({label, type: "keyword"}))
-
-// The corner of the base class library somebody reaches for without looking it
-// up, which is the half worth proposing.
-const types = [
-  "String", "Int32", "Int64", "Double", "Decimal", "Boolean", "Char", "Byte", "Object",
-  "List", "Dictionary", "HashSet", "Queue", "Stack", "Array", "IEnumerable", "ICollection",
-  "IList", "IDictionary", "IReadOnlyList", "IComparable", "IEquatable", "IDisposable",
-  "Task", "ValueTask", "CancellationToken", "Exception", "ArgumentException",
-  "InvalidOperationException", "NotImplementedException", "Console", "Math", "DateTime",
-  "TimeSpan", "Guid", "Regex", "StringBuilder", "Stream", "File", "Path", "Directory",
-  "Func", "Action", "Predicate", "Nullable", "Tuple", "KeyValuePair", "Span", "Memory",
-  "LinkedList", "SortedDictionary", "Convert", "Enumerable", "Encoding", "Random"
-].map(label => ({label, type: "type"}))
-
-const methods = [
-  "WriteLine", "ReadLine", "Write", "ToString", "Parse", "TryParse", "Length", "Count",
-  "Add", "Remove", "Contains", "IndexOf", "Substring", "Split", "Join", "Replace", "Trim",
-  "ToUpper", "ToLower", "Select", "Where", "OrderBy", "OrderByDescending", "GroupBy",
-  "First", "FirstOrDefault", "Last", "Any", "All", "Sum", "Min", "Max", "Average",
-  "ToArray", "ToList", "ToDictionary", "Aggregate", "Zip", "Skip", "Take", "Reverse",
-  "Equals", "GetHashCode", "GetType", "Format", "Concat", "Sort", "Clear"
-].map(label => ({label, type: "method"}))
-
-/// Autocompletion for C#'s keywords and the parts of the base class library
-/// that are used often enough to be worth proposing.
-export const csharpCompletion: CompletionSource = completeFromList([
-  ...keywords,
-  ...types,
-  ...methods
-])
-
-/// C# language support, with completion for keywords and the base class
-/// library.
+/// C# language support, with completion for keywords, snippets, the base
+/// class library and the names declared in the file.
 export function csharp() {
   return new LanguageSupport(csharpLanguage, [
-    csharpLanguage.data.of({autocomplete: csharpCompletion})
+    csharpLanguage.data.of({autocomplete: localCompletionSource}),
+    csharpLanguage.data.of({autocomplete: keywordCompletionSource}),
+    csharpLanguage.data.of({autocomplete: memberCompletionSource})
   ])
 }
 
 export {parser}
+export {localCompletionSource, keywordCompletionSource, memberCompletionSource, snippets} from "./complete.js"
