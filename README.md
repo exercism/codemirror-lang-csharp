@@ -43,6 +43,12 @@ The fork adds:
   `float.PositiveInfinity`), `x is T ? a : b`, `var (a, b) = ...`, digit
   separators straight after `0x` and `0b`, and a byte order mark.
 
+## Install
+
+```
+npm install @exercism/codemirror-lang-csharp
+```
+
 ## Usage
 
 ```javascript
@@ -106,14 +112,10 @@ being wrong about code that compiles. The cost is that a file which declares
 one namespace in an `#if` and another in its `#else` has two namespace headers
 as far as this parser is concerned.
 
-## Testing
+## Building and testing
 
 ```
-npm test                       # the parse specs, then highlighting and indentation
-npm run corpus -- path/to/code # error nodes over a directory of real C# files
+npm install   # installs the dependencies and builds the package into dist/
+npm run build # generates the parser and builds the package again
+npm test      # builds, then runs the parse specs, highlighting and indentation
 ```
-
-No corpus ships with the package, because none of that code is ours to
-redistribute. `npm run corpus` takes a directory and reports the share of files
-that parse with no error node, grouped by directory so that a project which
-drags the total down names itself.
