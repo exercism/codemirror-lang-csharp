@@ -25,12 +25,12 @@ This is Exercism's fork of
 [@codincod/codemirror-lang-csharp](https://codeberg.org/reeven/codemirror-lang-csharp),
 written by CodinCod. Exercism uses it for the C# editor on
 [exercism.org](https://exercism.org). It is published as
-`@exercism/codemirror-lang-csharp`, and our changes live on the `exercism`
-branch so that upstream's work can be merged in.
+`@exercism/codemirror-lang-csharp`, and our changes are on the `main`
+branch.
 
 The fork adds:
 
-- Completion of the names declared in the file. A name is offered only where it
+- Completion of the names declared in the file. Each name is offered where it
   is in scope: types, the members of the enclosing type, parameters, locals,
   pattern and `out` variables, lambda parameters and query variables.
 - Snippets for common constructs, named after the shortcuts Visual Studio uses
@@ -38,7 +38,7 @@ The fork adds:
   `cw` and more).
 - Members of the enclosing type after `this.`, and common base class library
   members after any other dot.
-- No completion inside strings, comments or a name being declared.
+- No completion inside strings or comments, or while a new name is being declared.
 - Parsing of constant expressions in patterns (`256 - 8 or 4`,
   `float.PositiveInfinity`), `x is T ? a : b`, `var (a, b) = ...`, digit
   separators straight after `0x` and `0b`, and a byte order mark.
