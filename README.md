@@ -1,6 +1,6 @@
-# @codincod/codemirror-lang-csharp [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-csharp.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-csharp)
+# @exercism/codemirror-lang-csharp
 
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-csharp/src/branch/master/CHANGELOG.md) ]
+[ [**CHANGELOG**](CHANGELOG.md) ]
 
 This package implements C# language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
@@ -13,35 +13,9 @@ what the word under the cursor is. Two Lezer grammars for C# exist; one cannot
 parse `class A { void M() { } }`, and the other builds a tree out of six node
 names and carries no highlighting information at all.
 
-Written in part for [CodinCod](https://codincod.com/), a competitive coding
-platform, where it colours the editor people solve puzzles in.
+Exercism uses this package in the C# editor on [exercism.org](https://exercism.org).
 
-This code is released under an
-[MIT license](https://codeberg.org/reeven/codemirror-lang-csharp/src/branch/master/LICENSE).
-
-## Exercism's fork
-
-This is Exercism's fork of
-[@codincod/codemirror-lang-csharp](https://codeberg.org/reeven/codemirror-lang-csharp),
-written by CodinCod. Exercism uses it for the C# editor on
-[exercism.org](https://exercism.org). It is published as
-`@exercism/codemirror-lang-csharp`, and our changes are on the `main`
-branch.
-
-The fork adds:
-
-- Completion of the names declared in the file. Each name is offered where it
-  is in scope: types, the members of the enclosing type, parameters, locals,
-  pattern and `out` variables, lambda parameters and query variables.
-- Snippets for common constructs, named after the shortcuts Visual Studio uses
-  (`class`, `ctor`, `prop`, `method`, `if`, `for`, `foreach`, `switch`, `try`,
-  `cw` and more).
-- Members of the enclosing type after `this.`, and common base class library
-  members after any other dot.
-- No completion inside strings or comments, or while a new name is being declared.
-- Parsing of constant expressions in patterns (`256 - 8 or 4`,
-  `float.PositiveInfinity`), `x is T ? a : b`, `var (a, b) = ...`, digit
-  separators straight after `0x` and `0b`, and a byte order mark.
+This code is released under an [MIT license](LICENSE).
 
 ## Install
 
@@ -66,6 +40,22 @@ const view = new EditorView({
 })
 ```
 
+## Completion
+
+Completion offers:
+
+- The names declared in the file. Each name is offered where it is in scope:
+  types, the members of the enclosing type, parameters, locals, pattern and
+  `out` variables, lambda parameters and query variables.
+- Snippets for common constructs, named after the shortcuts Visual Studio uses
+  (`class`, `ctor`, `prop`, `method`, `if`, `for`, `foreach`, `switch`, `try`,
+  `cw` and more).
+- Members of the enclosing type after `this.`, and common base class library
+  members after any other dot.
+
+Completion is switched off inside strings and comments, and while a new name
+is being declared.
+
 ## Coverage
 
 C# 12. Records, primary constructors, file scoped namespaces, top level
@@ -73,7 +63,10 @@ statements, pattern matching in all of its forms, switch expressions, LINQ
 query expressions, lambdas with and without types, local functions, tuples and
 deconstruction, ranges and indices, collection expressions, nullable types,
 `unsafe` pointers, explicit interface implementations, and all five ways C#
-writes a string.
+writes a string. The grammar also reads constant expressions in patterns
+(`256 - 8 or 4`, `float.PositiveInfinity`), `x is T ? a : b`,
+`var (a, b) = ...`, digit separators straight after `0x` and `0b`, and a byte
+order mark.
 
 Measured against 18 089 C# files from six open source projects (Avalonia,
 Entity Framework Core, ILSpy, Humanizer, Json.NET and osu!), which is 146 MiB
@@ -119,3 +112,8 @@ npm install   # installs the dependencies and builds the package into dist/
 npm run build # regenerates the parser, then rebuilds the package
 npm test      # builds the package, then runs the parse specs, highlighting and indentation
 ```
+
+## Contributing
+
+Please read about how to [contribute to Exercism](https://exercism.org/docs/building).
+Be sure to read the Exercism [Code of Conduct](https://exercism.org/docs/using/legal/code-of-conduct).
