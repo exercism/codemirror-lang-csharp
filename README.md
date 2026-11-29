@@ -116,6 +116,6 @@ as far as this parser is concerned.
 
 ```
 npm install   # installs the dependencies and builds the package into dist/
-npm run build # generates the parser and builds the package again
-npm test      # builds, then runs the parse specs, highlighting and indentation
+npm run build # regenerates the parser, then rebuilds the package
+npm test      # builds the package, then runs the parse specs, highlighting and indentation
 ```
