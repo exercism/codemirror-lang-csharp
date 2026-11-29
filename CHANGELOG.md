@@ -1,3 +1,11 @@
+## 1.0.0
+
+This is Exercism's first release of the package, published as
+`@exercism/codemirror-lang-csharp`. It adds completion of the names in scope,
+snippets and members after a dot, and parses constant expressions in patterns,
+`var (a, b) = ...`, digit separators straight after `0x` and `0b`, and a byte
+order mark.
+
 ## 0.1.1 (2026-08-06)
 
 The repository link, which npm renders as a link and a browser cannot follow
