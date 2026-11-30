@@ -9,6 +9,7 @@ import {
 } from "@codemirror/autocomplete"
 import {SyntaxNode, NodeWeakMap, IterMode} from "@lezer/common"
 import type {Text} from "@codemirror/state"
+import {onlyAtCursor} from "./typed-word"
 
 /// Snippets for the constructs people type most often. The labels follow the
 /// shortcuts Visual Studio uses (`cw`, `prop`, `ctor`, `foreach`), so they come
@@ -209,6 +210,7 @@ export const localCompletionSource: CompletionSource = (context: CompletionConte
   for (let pos: SyntaxNode | null = inner; pos; pos = pos.parent) {
     if (scopeNodes.has(pos.name)) options = options.concat(getScope(context.state.doc, pos))
   }
+  options = options.filter(o => !onlyAtCursor(context, o.label))
   return {options, from: word ? word.from : context.pos, validFor: Identifier}
 }
 
@@ -280,7 +282,8 @@ export const memberCompletionSource: CompletionSource = context => {
   if (dot.prevSibling?.name == "this") {
     for (let pos: SyntaxNode | null = inner; pos; pos = pos.parent) {
       if (pos.name == "MemberBlock") {
-        options = getScope(context.state.doc, pos).filter(o => memberKinds.has(o.type!))
+        options = getScope(context.state.doc, pos)
+          .filter(o => memberKinds.has(o.type!) && !onlyAtCursor(context, o.label))
         break
       }
     }
